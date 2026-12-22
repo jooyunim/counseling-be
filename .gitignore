@@ -1,0 +1,18 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+.DS_Store
+
+/generated/prisma
+*.tsbuildinfo
+
+# AI 도구 설정 (GitHub에 올리지 않음)
+CLAUDE.md
+AGENTS.md
+.agents/
+.claude/
+.windsurf/
+skills-lock.json
