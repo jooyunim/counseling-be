@@ -11,3 +11,56 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum ClientType {
+  CHILD      // 아동
+  ADOLESCENT // 청소년
+  ADULT      // 성인
+
+  @@map("client_type")
+}
+
+model Client {
+  id        Int             @id @default(autoincrement())
+  code      String          @unique // 예: C-001
+  name      String? // 화면 확인 및 이름 가리기용. LLM에 보내지 않음
+  type      ClientType
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  logs      CounselingLog[]
+
+  @@map("clients")
+}
+
+model CounselingLog {
+  id            Int                @id @default(autoincrement())
+  clientId      Int                @map("client_id")
+  sessionNumber Int                @map("session_number")
+  sessionDate   DateTime           @map("session_date") @db.Date
+  content       String
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  client        Client             @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  tags          CounselingLogTag[]
+
+  @@unique([clientId, sessionNumber])
+  @@map("counseling_logs")
+}
+
+model Tag {
+  id   Int                @id @default(autoincrement())
+  name String             @unique
+  logs CounselingLogTag[]
+
+  @@map("tags")
+}
+
+model CounselingLogTag {
+  logId Int           @map("log_id")
+  tagId Int           @map("tag_id")
+  log   CounselingLog @relation(fields: [logId], references: [id], onDelete: Cascade)
+  tag   Tag           @relation(fields: [tagId], references: [id], onDelete: Restrict)
+
+  @@id([logId, tagId])
+  @@map("counseling_log_tags")
+}
