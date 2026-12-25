@@ -1,3 +1,6 @@
+# 폴더 이름(be)이 같은 다른 프로젝트와 섞이지 않게 이름을 정한다
+name: counseling
+
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -12,3 +15,5 @@ services:
 
 volumes:
   pgdata:
+    # 이름을 바꾸기 전에 만든 볼륨을 그대로 쓴다
+    name: be_pgdata
