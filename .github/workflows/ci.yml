@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+# 같은 브랜치에 새 커밋이 올라오면 이전 검사는 취소한다
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    # e2e 테스트용 임시 DB. docker-compose.yml과 같은 이미지와 값을 쓴다
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: counsel
+          POSTGRES_PASSWORD: counsel
+          POSTGRES_DB: counsel
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U counsel -d counsel"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # 린트와 테스트에 필요한 Prisma 코드가 빌드할 때 생성되므로 먼저 실행한다
+      - run: npm run build
+      - run: npm run lint
+      - run: npm test
+      - run: npm run test:e2e
