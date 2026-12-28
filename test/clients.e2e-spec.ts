@@ -1,20 +1,15 @@
 import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { clearDatabase } from './clear-database.js';
+import { createTestApp } from './create-test-app.js';
 
 describe('/clients (e2e)', () => {
   let app: INestApplication<App>;
 
   beforeEach(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleRef.createNestApplication();
-    await app.init();
+    app = await createTestApp();
     await clearDatabase(app.get(PrismaService));
   });
 
@@ -67,6 +62,28 @@ describe('/clients (e2e)', () => {
       code: 'VALIDATION_ERROR',
       data: [{ field }],
     });
+  });
+
+  it('다른 사이트에서 보낼 수 있는 폼 요청으로는 등록하지 않는다', async () => {
+    const server = app.getHttpServer();
+    const attempts = [
+      ['application/x-www-form-urlencoded', 'code=C-999&type=ADULT'],
+      ['text/plain', '{"code":"C-999","type":"ADULT"}'],
+    ];
+    for (const [contentType, body] of attempts) {
+      const res = await request(server)
+        .post('/clients')
+        .set('Origin', 'http://evil.example')
+        .set('Content-Type', contentType)
+        .send(body);
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('VALIDATION_ERROR');
+    }
+    const list = await request(server).get('/clients').expect(200);
+    expect(list.body.data).toEqual([]);
+    expect(list.headers['access-control-allow-origin']).toBe(
+      'http://localhost:3000',
+    );
   });
 
   it('다음 회기 번호를 내담자별로 돌려준다', async () => {
