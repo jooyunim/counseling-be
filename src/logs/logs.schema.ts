@@ -19,7 +19,7 @@ export const idSchema = z.coerce
   .positive('1 이상이어야 합니다.')
   .max(MAX_INT, '값이 너무 큽니다.');
 
-export const createLogSchema = z.strictObject({
+const logFields = {
   clientId: z
     .number('내담자를 선택해 주세요.')
     .int('내담자를 선택해 주세요.')
@@ -58,15 +58,29 @@ export const createLogSchema = z.strictObject({
     .refine(
       (tags) => new Set(tags).size === tags.length,
       '태그가 중복됐습니다.',
-    )
-    .default([]),
+    ),
+};
+
+export const createLogSchema = z.strictObject({
+  ...logFields,
+  tags: logFields.tags.default([]),
 });
+
+// 보낸 필드만 고친다. tags에 기본값을 두면 본문만 고쳐도 태그가 모두 지워진다
+export const updateLogSchema = z
+  .strictObject(logFields)
+  .partial()
+  .refine(
+    (input) => Object.values(input).some((value) => value !== undefined),
+    '수정할 내용을 입력해 주세요.',
+  );
 
 export const listLogsQuerySchema = z.strictObject({
   clientId: idSchema.optional(),
 });
 
 export type CreateLogInput = z.infer<typeof createLogSchema>;
+export type UpdateLogInput = z.infer<typeof updateLogSchema>;
 export type ListLogsQuery = z.infer<typeof listLogsQuerySchema>;
 
 export interface CounselingLog extends CreateLogInput {

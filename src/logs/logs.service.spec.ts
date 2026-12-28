@@ -16,6 +16,8 @@ describe('LogsService', () => {
     create: vi.fn<LogsRepository['create']>(),
     findAll: vi.fn<LogsRepository['findAll']>(),
     findById: vi.fn<LogsRepository['findById']>(),
+    update: vi.fn<LogsRepository['update']>(),
+    delete: vi.fn<LogsRepository['delete']>(),
   };
   const service = new LogsService(repository as unknown as LogsRepository);
 
@@ -41,6 +43,17 @@ describe('LogsService', () => {
       code: 'TAG_NOT_FOUND',
     });
     expect(repository.create).not.toHaveBeenCalled();
+  });
+
+  it('태그를 보내지 않으면 태그는 그대로 두고, 빈 배열이면 모두 뺀다', async () => {
+    await service.update(1, { content: '고친 내용' });
+    expect(repository.update).toHaveBeenLastCalledWith(
+      1,
+      { content: '고친 내용' },
+      undefined,
+    );
+    await service.update(1, { tags: [] });
+    expect(repository.update).toHaveBeenLastCalledWith(1, {}, []);
   });
 
   it('알 수 없는 DB 에러는 그대로 던진다', async () => {
