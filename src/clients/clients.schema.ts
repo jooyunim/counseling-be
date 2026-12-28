@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { removeNul } from '../common/remove-nul.js';
 import { ClientType } from '../generated/prisma/enums.js';
 
 export const createClientSchema = z.strictObject({
@@ -9,6 +10,7 @@ export const createClientSchema = z.strictObject({
     .regex(/^C-\d{3,6}$/, '내담자 코드는 C-001 형식이어야 합니다.'),
   name: z
     .string('이름은 문자열이어야 합니다.')
+    .overwrite(removeNul)
     .trim()
     .max(50, '이름은 50자까지 쓸 수 있습니다.')
     .nullish()

@@ -26,7 +26,7 @@ describe('/clients (e2e)', () => {
     const server = app.getHttpServer();
     const first = await request(server)
       .post('/clients')
-      .send({ code: 'C-002', name: '가상 이름', type: 'ADULT' })
+      .send({ code: 'C-002', name: '가상\0 이름', type: 'ADULT' })
       .expect(201);
     expect(first.body).toMatchObject({
       success: true,

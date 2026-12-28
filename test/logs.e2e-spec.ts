@@ -61,7 +61,12 @@ describe('/logs (e2e)', () => {
 
   it.each([
     ['sessionDate', { sessionDate: '2026-02-30' }],
+    ['sessionDate', { sessionDate: '0000-01-01' }],
+    ['sessionDate', { sessionDate: '0020-12-01' }],
+    ['sessionDate', { sessionDate: '9999-12-31' }],
     ['content', { content: '   ' }],
+    ['content', { content: '\0' }],
+    ['tags.0', { tags: ['불\0안'] }],
     ['sessionNumber', { sessionNumber: 0 }],
     ['tags', { tags: ['불안', '불안'] }],
   ])('잘못된 %s 값을 거절한다', async (field, patch) => {
@@ -88,6 +93,14 @@ describe('/logs (e2e)', () => {
       expect(res.status).toBe(400);
       expect(res.body).toMatchObject({ code: 'VALIDATION_ERROR' });
     }
+  });
+
+  it('본문에 섞인 NUL 문자는 지우고 나머지는 그대로 저장한다', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/logs')
+      .send({ ...input, content: '오늘은\0 불안이 줄었다! 🙂\n#가족' })
+      .expect(201);
+    expect(res.body.data.content).toBe('오늘은 불안이 줄었다! 🙂\n#가족');
   });
 
   it('상담일 최신순, 같은 날은 나중에 쓴 순서로 정렬한다', async () => {
