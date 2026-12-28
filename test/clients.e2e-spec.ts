@@ -4,6 +4,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { clearDatabase } from './clear-database.js';
 
 describe('/clients (e2e)', () => {
   let app: INestApplication<App>;
@@ -14,7 +15,7 @@ describe('/clients (e2e)', () => {
     }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
-    await app.get(PrismaService).client.deleteMany();
+    await clearDatabase(app.get(PrismaService));
   });
 
   afterEach(async () => {
@@ -25,7 +26,7 @@ describe('/clients (e2e)', () => {
     const server = app.getHttpServer();
     const first = await request(server)
       .post('/clients')
-      .send({ code: 'C-002', name: '가상 이름', type: 'ADULT' })
+      .send({ code: 'C-002', name: '가상\0 이름', type: 'ADULT' })
       .expect(201);
     expect(first.body).toMatchObject({
       success: true,
