@@ -1,9 +1,12 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { ok, type ApiResponse } from '../common/api-response.js';
+import { idSchema } from '../common/id.schema.js';
 import type { Client } from '../generated/prisma/client.js';
 import {
   createClientSchema,
+  updateClientSchema,
   type CreateClientInput,
+  type UpdateClientInput,
 } from './clients.schema.js';
 import { ClientsService } from './clients.service.js';
 
@@ -24,5 +27,16 @@ export class ClientsController {
   @Get()
   async findAll(): Promise<ApiResponse<Client[]>> {
     return ok(await this.clientsService.findAll());
+  }
+
+  @Patch(':id')
+  async update(
+    @Param('id', { schema: idSchema }) id: number,
+    @Body({ schema: updateClientSchema }) input: UpdateClientInput,
+  ): Promise<ApiResponse<Client>> {
+    return ok(
+      await this.clientsService.update(id, input),
+      '내담자 정보를 수정했습니다.',
+    );
   }
 }

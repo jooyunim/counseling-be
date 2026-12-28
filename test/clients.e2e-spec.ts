@@ -68,4 +68,57 @@ describe('/clients (e2e)', () => {
       data: [{ field }],
     });
   });
+
+  describe('수정', () => {
+    const original = { code: 'C-001', name: '가상 이름', type: 'ADOLESCENT' };
+    let id: number;
+
+    beforeEach(async () => {
+      const res = await request(app.getHttpServer())
+        .post('/clients')
+        .send(original)
+        .expect(201);
+      id = res.body.data.id;
+    });
+
+    it.each([
+      [{ type: 'ADULT' }, { ...original, type: 'ADULT' }],
+      [{ code: 'C-010' }, { ...original, code: 'C-010' }],
+      [{ name: '새 이름' }, { ...original, name: '새 이름' }],
+      [{ name: null }, { ...original, name: null }],
+      [{ name: ' ' }, { ...original, name: null }],
+    ])('%j: 보낸 필드만 고친다', async (patch, expected) => {
+      const server = app.getHttpServer();
+      const res = await request(server)
+        .patch(`/clients/${id}`)
+        .send(patch)
+        .expect(200);
+      expect(res.body.data).toMatchObject({ id, ...expected });
+      const list = await request(server).get('/clients').expect(200);
+      expect(list.body.data).toEqual([res.body.data]);
+    });
+
+    it('잘못된 수정은 거절하고 정보를 그대로 둔다', async () => {
+      const server = app.getHttpServer();
+      const other = { code: 'C-002', type: 'CHILD' };
+      await request(server).post('/clients').send(other).expect(201);
+
+      const cases = [
+        [id, {}, 400, 'VALIDATION_ERROR'],
+        [id, { code: '김가상' }, 400, 'VALIDATION_ERROR'],
+        [id, { id: 99 }, 400, 'VALIDATION_ERROR'],
+        [id, { code: 'C-002', name: null }, 409, 'CLIENT_CODE_DUPLICATED'],
+        [2147483647, { type: 'ADULT' }, 404, 'CLIENT_NOT_FOUND'],
+      ] as const;
+      for (const [target, patch, status, code] of cases) {
+        const res = await request(server)
+          .patch(`/clients/${target}`)
+          .send(patch);
+        expect(res.status).toBe(status);
+        expect(res.body.code).toBe(code);
+      }
+      const list = await request(server).get('/clients').expect(200);
+      expect(list.body.data[0]).toMatchObject(original);
+    });
+  });
 });

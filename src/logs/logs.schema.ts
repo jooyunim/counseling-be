@@ -1,7 +1,7 @@
 import { z } from 'zod';
+import { hasAnyField } from '../common/has-any-field.js';
+import { idSchema, MAX_INT } from '../common/id.schema.js';
 import { removeNul } from '../common/remove-nul.js';
-
-const MAX_INT = 2_147_483_647; // PostgreSQL INTEGER 최댓값
 
 const MIN_SESSION_DATE = '1900-01-01';
 
@@ -12,12 +12,6 @@ function todayInKorea(): string {
     new Date(),
   );
 }
-
-export const idSchema = z.coerce
-  .number('숫자여야 합니다.')
-  .int('정수여야 합니다.')
-  .positive('1 이상이어야 합니다.')
-  .max(MAX_INT, '값이 너무 큽니다.');
 
 const logFields = {
   clientId: z
@@ -70,10 +64,7 @@ export const createLogSchema = z.strictObject({
 export const updateLogSchema = z
   .strictObject(logFields)
   .partial()
-  .refine(
-    (input) => Object.values(input).some((value) => value !== undefined),
-    '수정할 내용을 입력해 주세요.',
-  );
+  .refine(hasAnyField, '수정할 내용을 입력해 주세요.');
 
 export const listLogsQuerySchema = z.strictObject({
   clientId: idSchema.optional(),

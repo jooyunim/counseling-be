@@ -9,9 +9,9 @@ import {
   Query,
 } from '@nestjs/common';
 import { ok, type ApiResponse } from '../common/api-response.js';
+import { idSchema } from '../common/id.schema.js';
 import {
   createLogSchema,
-  idSchema,
   listLogsQuerySchema,
   updateLogSchema,
   type CounselingLog,
