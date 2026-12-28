@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
+import { LogsService } from '../src/logs/logs.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { clearDatabase } from './clear-database.js';
 
@@ -175,6 +176,28 @@ describe('/logs (e2e)', () => {
         .send({ tags: [] })
         .expect(200);
       expect(cleared.body.data.tags).toEqual([]);
+    });
+
+    it('태그만 고쳐도 수정 시각이 바뀐다', async () => {
+      const server = app.getHttpServer();
+      const before = await request(server).get(`/logs/${id}`).expect(200);
+      const after = await request(server)
+        .patch(`/logs/${id}`)
+        .send({ tags: ['우울'] })
+        .expect(200);
+      expect(Date.parse(after.body.data.updatedAt)).toBeGreaterThan(
+        Date.parse(before.body.data.updatedAt),
+      );
+    });
+
+    it('같은 일지를 동시에 고쳐도 모두 성공한다', async () => {
+      const logsService = app.get(LogsService);
+      const results = await Promise.allSettled(
+        Array.from({ length: 10 }, () =>
+          logsService.update(id, { tags: ['불안', '우울'] }),
+        ),
+      );
+      expect(results.filter(({ status }) => status === 'rejected')).toEqual([]);
     });
 
     it('잘못된 수정은 거절하고 일지를 그대로 둔다', async () => {

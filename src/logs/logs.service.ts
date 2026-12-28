@@ -88,7 +88,7 @@ function toLogError(error: unknown): unknown {
       '이미 작성한 회기입니다.',
     );
   }
-  // 태그는 저장하기 전에 확인하므로 남은 외래 키는 내담자뿐이다
+  // 태그는 저장 전에 확인하고 일지는 수정할 때 잠그므로, 남은 외래 키는 내담자뿐이다
   if (isForeignKeyViolation(error)) {
     return new AppException(
       HttpStatus.NOT_FOUND,

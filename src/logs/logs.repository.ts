@@ -66,6 +66,9 @@ export class LogsRepository {
       data: {
         ...input,
         sessionDate: input.sessionDate && new Date(input.sessionDate),
+        // 태그만 고치면 Prisma가 일지 행을 UPDATE하지 않는다. 직접 넣어 수정 시각을 남기고,
+        // 행을 먼저 잠가 같은 일지의 수정과 삭제가 겹치지 않게 한다
+        updatedAt: new Date(),
         tags: tagIds && {
           deleteMany: {},
           create: tagIds.map((tagId) => ({ tagId })),
