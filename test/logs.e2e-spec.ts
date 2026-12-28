@@ -3,9 +3,11 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import { clearDatabase } from './clear-database.js';
 
 const input = {
-  clientId: 1,
+  clientId: 0, // beforeEach에서 등록한 내담자의 id로 바꾼다
   sessionNumber: 1,
   sessionDate: '2026-12-01',
   content: '가상의 상담 내용',
@@ -21,6 +23,13 @@ describe('/logs (e2e)', () => {
     }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
+
+    const prisma = app.get(PrismaService);
+    await clearDatabase(prisma);
+    const client = await prisma.client.create({
+      data: { code: 'C-001', type: 'ADULT' },
+    });
+    input.clientId = client.id;
   });
 
   afterEach(async () => {
@@ -33,14 +42,20 @@ describe('/logs (e2e)', () => {
     expect(created.body).toMatchObject({
       success: true,
       code: 'OK',
-      data: { id: 1, ...input },
+      data: input,
     });
 
-    const detail = await request(server).get('/logs/1').expect(200);
+    const detail = await request(server)
+      .get(`/logs/${created.body.data.id}`)
+      .expect(200);
     expect(detail.body.data).toEqual(created.body.data);
-    const list = await request(server).get('/logs?clientId=1').expect(200);
+    const list = await request(server)
+      .get(`/logs?clientId=${input.clientId}`)
+      .expect(200);
     expect(list.body.data).toHaveLength(1);
-    const empty = await request(server).get('/logs?clientId=2').expect(200);
+    const empty = await request(server)
+      .get(`/logs?clientId=${input.clientId + 1}`)
+      .expect(200);
     expect(empty.body.data).toEqual([]);
   });
 
@@ -48,7 +63,6 @@ describe('/logs (e2e)', () => {
     ['sessionDate', { sessionDate: '2026-02-30' }],
     ['content', { content: '   ' }],
     ['sessionNumber', { sessionNumber: 0 }],
-    ['tags.0', { tags: ['없는태그'] }],
     ['tags', { tags: ['불안', '불안'] }],
   ])('잘못된 %s 값을 거절한다', async (field, patch) => {
     const res = await request(app.getHttpServer())
@@ -76,6 +90,39 @@ describe('/logs (e2e)', () => {
     }
   });
 
+  it('상담일 최신순, 같은 날은 나중에 쓴 순서로 정렬한다', async () => {
+    const server = app.getHttpServer();
+    const dates = ['2026-12-01', '2026-12-08', '2026-12-01'];
+    for (const [index, sessionDate] of dates.entries()) {
+      await request(server)
+        .post('/logs')
+        .send({ ...input, sessionNumber: index + 1, sessionDate })
+        .expect(201);
+    }
+    const res = await request(server).get('/logs').expect(200);
+    const sessions = (res.body.data as { sessionNumber: number }[]).map(
+      (log) => log.sessionNumber,
+    );
+    expect(sessions).toEqual([2, 3, 1]);
+  });
+
+  it('없는 내담자나 태그로는 저장하지 않는다', async () => {
+    const server = app.getHttpServer();
+    const noClient = await request(server)
+      .post('/logs')
+      .send({ ...input, clientId: input.clientId + 1 })
+      .expect(404);
+    expect(noClient.body.code).toBe('CLIENT_NOT_FOUND');
+    const noTag = await request(server)
+      .post('/logs')
+      .send({ ...input, tags: ['불안', '없는태그'] })
+      .expect(404);
+    expect(noTag.body.code).toBe('TAG_NOT_FOUND');
+
+    const list = await request(server).get('/logs').expect(200);
+    expect(list.body.data).toEqual([]);
+  });
+
   it('에러도 공통 응답 형식으로 돌려준다', async () => {
     const server = app.getHttpServer();
     await request(server).post('/logs').send(input).expect(201);
@@ -86,7 +133,7 @@ describe('/logs (e2e)', () => {
         409,
         'LOG_SESSION_DUPLICATED',
       ],
-      [await request(server).get('/logs/99'), 404, 'LOG_NOT_FOUND'],
+      [await request(server).get('/logs/2147483647'), 404, 'LOG_NOT_FOUND'],
       [await request(server).get('/logs/abc'), 400, 'VALIDATION_ERROR'],
       [await request(server).get('/none'), 404, 'NOT_FOUND'],
       [
