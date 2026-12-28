@@ -6,10 +6,13 @@ import {
   isUniqueViolation,
 } from '../prisma/prisma-error.js';
 import { LogsRepository } from './logs.repository.js';
-import type {
-  CounselingLog,
-  CreateLogInput,
-  UpdateLogInput,
+import {
+  LOGS_PAGE_SIZE,
+  type CounselingLog,
+  type CreateLogInput,
+  type ListLogsQuery,
+  type LogPage,
+  type UpdateLogInput,
 } from './logs.schema.js';
 
 @Injectable()
@@ -25,8 +28,9 @@ export class LogsService {
     }
   }
 
-  findAll(clientId?: number): Promise<CounselingLog[]> {
-    return this.logsRepository.findAll(clientId);
+  async findPage(query: ListLogsQuery): Promise<LogPage> {
+    const result = await this.logsRepository.findPage(query, LOGS_PAGE_SIZE);
+    return { ...result, page: query.page, pageSize: LOGS_PAGE_SIZE };
   }
 
   async findOne(id: number): Promise<CounselingLog> {

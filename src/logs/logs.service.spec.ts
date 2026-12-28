@@ -14,7 +14,7 @@ describe('LogsService', () => {
   const repository = {
     findTagsByNames: vi.fn<LogsRepository['findTagsByNames']>(),
     create: vi.fn<LogsRepository['create']>(),
-    findAll: vi.fn<LogsRepository['findAll']>(),
+    findPage: vi.fn<LogsRepository['findPage']>(),
     findById: vi.fn<LogsRepository['findById']>(),
     update: vi.fn<LogsRepository['update']>(),
     delete: vi.fn<LogsRepository['delete']>(),

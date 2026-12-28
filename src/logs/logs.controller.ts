@@ -17,6 +17,7 @@ import {
   type CounselingLog,
   type CreateLogInput,
   type ListLogsQuery,
+  type LogPage,
   type UpdateLogInput,
 } from './logs.schema.js';
 import { LogsService } from './logs.service.js';
@@ -33,10 +34,10 @@ export class LogsController {
   }
 
   @Get()
-  async findAll(
+  async findPage(
     @Query({ schema: listLogsQuerySchema }) query: ListLogsQuery,
-  ): Promise<ApiResponse<CounselingLog[]>> {
-    return ok(await this.logsService.findAll(query.clientId));
+  ): Promise<ApiResponse<LogPage>> {
+    return ok(await this.logsService.findPage(query));
   }
 
   @Get(':id')

@@ -3,6 +3,8 @@ import { hasAnyField } from '../common/has-any-field.js';
 import { idSchema, MAX_INT } from '../common/id.schema.js';
 import { removeNul } from '../common/remove-nul.js';
 
+export const LOGS_PAGE_SIZE = 15;
+
 const MIN_SESSION_DATE = '1900-01-01';
 
 /** 서버 시간대와 관계없이 한국 기준 오늘 날짜를 YYYY-MM-DD로 돌려준다 */
@@ -68,11 +70,24 @@ export const updateLogSchema = z
 
 export const listLogsQuerySchema = z.strictObject({
   clientId: idSchema.optional(),
+  page: z.coerce
+    .number('페이지는 숫자여야 합니다.')
+    .int('페이지는 정수여야 합니다.')
+    .positive('페이지는 1 이상이어야 합니다.')
+    .max(1_000_000, '페이지가 너무 큽니다.')
+    .default(1),
 });
 
 export type CreateLogInput = z.infer<typeof createLogSchema>;
 export type UpdateLogInput = z.infer<typeof updateLogSchema>;
 export type ListLogsQuery = z.infer<typeof listLogsQuerySchema>;
+
+export interface LogPage {
+  items: CounselingLog[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
 
 export interface CounselingLog extends CreateLogInput {
   id: number;
