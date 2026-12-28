@@ -69,6 +69,40 @@ describe('/clients (e2e)', () => {
     });
   });
 
+  it('다음 회기 번호를 내담자별로 돌려준다', async () => {
+    const server = app.getHttpServer();
+    const ids: number[] = [];
+    for (const code of ['C-001', 'C-002']) {
+      const res = await request(server)
+        .post('/clients')
+        .send({ code, type: 'ADULT' })
+        .expect(201);
+      ids.push(res.body.data.id);
+    }
+    // 날짜 순서와 회기 번호 순서가 달라도 가장 큰 번호를 기준으로 한다
+    for (const [sessionNumber, sessionDate] of [
+      [5, '2026-12-01'],
+      [2, '2026-12-08'],
+    ]) {
+      await request(server)
+        .post('/logs')
+        .send({
+          clientId: ids[0],
+          sessionNumber,
+          sessionDate,
+          content: '가상의 상담 내용',
+        })
+        .expect(201);
+    }
+
+    const next = (id: number) =>
+      request(server).get(`/clients/${id}/next-session`);
+    expect((await next(ids[0])).body.data).toEqual({ sessionNumber: 6 });
+    expect((await next(ids[1])).body.data).toEqual({ sessionNumber: 1 });
+    const missing = await next(2147483647).expect(404);
+    expect(missing.body.code).toBe('CLIENT_NOT_FOUND');
+  });
+
   describe('수정', () => {
     const original = { code: 'C-001', name: '가상 이름', type: 'ADOLESCENT' };
     let id: number;
