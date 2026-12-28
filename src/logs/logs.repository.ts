@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   CounselingLog,
   CreateLogInput,
+  ListLogsQuery,
   UpdateLogInput,
 } from './logs.schema.js';
 
@@ -38,13 +39,23 @@ export class LogsRepository {
     return toCounselingLog(row);
   }
 
-  async findAll(clientId?: number): Promise<CounselingLog[]> {
-    const rows = await this.prisma.counselingLog.findMany({
-      where: { clientId },
-      orderBy: [{ sessionDate: 'desc' }, { id: 'desc' }],
-      include: includeTags,
-    });
-    return rows.map(toCounselingLog);
+  /** 한 페이지의 일지와, 페이지 수를 계산할 전체 개수를 함께 조회한다 */
+  async findPage(
+    { clientId, page }: ListLogsQuery,
+    pageSize: number,
+  ): Promise<{ items: CounselingLog[]; total: number }> {
+    const where = { clientId };
+    const [rows, total] = await Promise.all([
+      this.prisma.counselingLog.findMany({
+        where,
+        orderBy: [{ sessionDate: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        include: includeTags,
+      }),
+      this.prisma.counselingLog.count({ where }),
+    ]);
+    return { items: rows.map(toCounselingLog), total };
   }
 
   async findById(id: number): Promise<CounselingLog | null> {

@@ -53,11 +53,11 @@ describe('/logs (e2e)', () => {
     const list = await request(server)
       .get(`/logs?clientId=${input.clientId}`)
       .expect(200);
-    expect(list.body.data).toHaveLength(1);
+    expect(list.body.data.items).toHaveLength(1);
     const empty = await request(server)
       .get(`/logs?clientId=${input.clientId + 1}`)
       .expect(200);
-    expect(empty.body.data).toEqual([]);
+    expect(empty.body.data).toMatchObject({ items: [], total: 0 });
   });
 
   it.each([
@@ -114,10 +114,55 @@ describe('/logs (e2e)', () => {
         .expect(201);
     }
     const res = await request(server).get('/logs').expect(200);
-    const sessions = (res.body.data as { sessionNumber: number }[]).map(
+    const sessions = (res.body.data.items as { sessionNumber: number }[]).map(
       (log) => log.sessionNumber,
     );
     expect(sessions).toEqual([2, 3, 1]);
+  });
+
+  it('목록을 15개씩 나눠서 돌려준다', async () => {
+    const server = app.getHttpServer();
+    const prisma = app.get(PrismaService);
+    const other = await prisma.client.create({
+      data: { code: 'C-002', type: 'ADULT' },
+    });
+    // 날짜가 모두 같아도 페이지 사이에 겹치거나 빠지는 일지가 없어야 한다
+    const log = { sessionDate: new Date('2026-12-01'), content: '가상 내용' };
+    await prisma.counselingLog.createMany({
+      data: [
+        ...Array.from({ length: 16 }, (_, index) => ({
+          ...log,
+          clientId: input.clientId,
+          sessionNumber: index + 1,
+        })),
+        { ...log, clientId: other.id, sessionNumber: 1 },
+      ],
+    });
+
+    const getPage = async (page: number) => {
+      const res = await request(server)
+        .get('/logs')
+        .query({ clientId: input.clientId, page })
+        .expect(200);
+      expect(res.body.data).toMatchObject({ total: 16, page, pageSize: 15 });
+      return (res.body.data.items as { sessionNumber: number }[]).map(
+        ({ sessionNumber }) => sessionNumber,
+      );
+    };
+    const first = await getPage(1);
+    expect(first).toEqual(Array.from({ length: 15 }, (_, i) => 16 - i));
+    expect(await getPage(2)).toEqual([1]);
+    expect(await getPage(3)).toEqual([]);
+    expect(await getPage(1_000_000)).toEqual([]);
+
+    const all = await request(server).get('/logs').expect(200);
+    expect(all.body.data).toMatchObject({ total: 17, page: 1 });
+
+    for (const page of ['0', '-1', '1.5', 'abc', '1000001']) {
+      const res = await request(server).get('/logs').query({ page });
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('VALIDATION_ERROR');
+    }
   });
 
   it('없는 내담자나 태그로는 저장하지 않는다', async () => {
@@ -134,7 +179,7 @@ describe('/logs (e2e)', () => {
     expect(noTag.body.code).toBe('TAG_NOT_FOUND');
 
     const list = await request(server).get('/logs').expect(200);
-    expect(list.body.data).toEqual([]);
+    expect(list.body.data.items).toEqual([]);
   });
 
   describe('수정과 삭제', () => {
