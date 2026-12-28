@@ -21,6 +21,13 @@ export class ClientsService {
     return this.clientsRepository.findAll();
   }
 
+  /** 중간 회기가 비어 있어도 마지막 회기의 다음 번호를 쓴다 */
+  async getNextSessionNumber(id: number): Promise<number> {
+    const last = await this.clientsRepository.findLastSession(id);
+    if (!last) throw clientNotFound();
+    return (last.sessionNumber ?? 0) + 1;
+  }
+
   async update(id: number, input: UpdateClientInput): Promise<Client> {
     try {
       return await this.clientsRepository.update(id, input);
@@ -30,15 +37,17 @@ export class ClientsService {
   }
 }
 
+function clientNotFound(): AppException {
+  return new AppException(
+    HttpStatus.NOT_FOUND,
+    'CLIENT_NOT_FOUND',
+    '내담자를 찾을 수 없습니다.',
+  );
+}
+
 /** DB 에러를 프론트가 구분할 수 있는 에러로 바꾼다. 모르는 에러는 그대로 둔다 */
 function toClientError(error: unknown): unknown {
-  if (isRecordNotFound(error)) {
-    return new AppException(
-      HttpStatus.NOT_FOUND,
-      'CLIENT_NOT_FOUND',
-      '내담자를 찾을 수 없습니다.',
-    );
-  }
+  if (isRecordNotFound(error)) return clientNotFound();
   if (isUniqueViolation(error)) {
     return new AppException(
       HttpStatus.CONFLICT,

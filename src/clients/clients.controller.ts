@@ -29,6 +29,15 @@ export class ClientsController {
     return ok(await this.clientsService.findAll());
   }
 
+  @Get(':id/next-session')
+  async getNextSession(
+    @Param('id', { schema: idSchema }) id: number,
+  ): Promise<ApiResponse<{ sessionNumber: number }>> {
+    return ok({
+      sessionNumber: await this.clientsService.getNextSessionNumber(id),
+    });
+  }
+
   @Patch(':id')
   async update(
     @Param('id', { schema: idSchema }) id: number,
