@@ -1,12 +1,23 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ok, type ApiResponse } from '../common/api-response.js';
+import { idSchema } from '../common/id.schema.js';
 import {
   createLogSchema,
-  idSchema,
   listLogsQuerySchema,
+  updateLogSchema,
   type CounselingLog,
   type CreateLogInput,
   type ListLogsQuery,
+  type UpdateLogInput,
 } from './logs.schema.js';
 import { LogsService } from './logs.service.js';
 
@@ -33,5 +44,21 @@ export class LogsController {
     @Param('id', { schema: idSchema }) id: number,
   ): Promise<ApiResponse<CounselingLog>> {
     return ok(await this.logsService.findOne(id));
+  }
+
+  @Patch(':id')
+  async update(
+    @Param('id', { schema: idSchema }) id: number,
+    @Body({ schema: updateLogSchema }) input: UpdateLogInput,
+  ): Promise<ApiResponse<CounselingLog>> {
+    return ok(await this.logsService.update(id, input), '일지를 수정했습니다.');
+  }
+
+  @Delete(':id')
+  async delete(
+    @Param('id', { schema: idSchema }) id: number,
+  ): Promise<ApiResponse<null>> {
+    await this.logsService.delete(id);
+    return ok(null, '일지를 삭제했습니다.');
   }
 }

@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
+import { LogsService } from '../src/logs/logs.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { clearDatabase } from './clear-database.js';
 
@@ -134,6 +135,110 @@ describe('/logs (e2e)', () => {
 
     const list = await request(server).get('/logs').expect(200);
     expect(list.body.data).toEqual([]);
+  });
+
+  describe('수정과 삭제', () => {
+    let id: number;
+
+    beforeEach(async () => {
+      const res = await request(app.getHttpServer())
+        .post('/logs')
+        .send(input)
+        .expect(201);
+      id = res.body.data.id;
+    });
+
+    it('보낸 필드만 고친다', async () => {
+      const server = app.getHttpServer();
+      const res = await request(server)
+        .patch(`/logs/${id}`)
+        .send({ content: '고친 내용' })
+        .expect(200);
+      expect(res.body.data).toMatchObject({ ...input, content: '고친 내용' });
+
+      const detail = await request(server).get(`/logs/${id}`).expect(200);
+      expect(detail.body.data).toEqual(res.body.data);
+    });
+
+    it('태그를 보내면 통째로 바꾼다', async () => {
+      const server = app.getHttpServer();
+      const changed = await request(server)
+        .patch(`/logs/${id}`)
+        .send({ tags: ['가족', '우울'], sessionDate: '2026-12-02' })
+        .expect(200);
+      expect(changed.body.data).toMatchObject({
+        tags: ['우울', '가족'],
+        sessionDate: '2026-12-02',
+        content: input.content,
+      });
+      const cleared = await request(server)
+        .patch(`/logs/${id}`)
+        .send({ tags: [] })
+        .expect(200);
+      expect(cleared.body.data.tags).toEqual([]);
+    });
+
+    it('태그만 고쳐도 수정 시각이 바뀐다', async () => {
+      const server = app.getHttpServer();
+      const before = await request(server).get(`/logs/${id}`).expect(200);
+      const after = await request(server)
+        .patch(`/logs/${id}`)
+        .send({ tags: ['우울'] })
+        .expect(200);
+      expect(Date.parse(after.body.data.updatedAt)).toBeGreaterThan(
+        Date.parse(before.body.data.updatedAt),
+      );
+    });
+
+    it('같은 일지를 동시에 고쳐도 모두 성공한다', async () => {
+      const logsService = app.get(LogsService);
+      const results = await Promise.allSettled(
+        Array.from({ length: 10 }, () =>
+          logsService.update(id, { tags: ['불안', '우울'] }),
+        ),
+      );
+      expect(results.filter(({ status }) => status === 'rejected')).toEqual([]);
+    });
+
+    it('잘못된 수정은 거절하고 일지를 그대로 둔다', async () => {
+      const server = app.getHttpServer();
+      const second = { ...input, sessionNumber: 2 };
+      await request(server).post('/logs').send(second).expect(201);
+
+      const cases = [
+        [{}, 400, 'VALIDATION_ERROR'],
+        [{ content: ' ' }, 400, 'VALIDATION_ERROR'],
+        [{ id: 99 }, 400, 'VALIDATION_ERROR'],
+        [{ sessionNumber: 2, tags: [] }, 409, 'LOG_SESSION_DUPLICATED'],
+        [{ clientId: input.clientId + 1 }, 404, 'CLIENT_NOT_FOUND'],
+        [{ tags: ['없는태그'] }, 404, 'TAG_NOT_FOUND'],
+      ] as const;
+      for (const [patch, status, code] of cases) {
+        const res = await request(server).patch(`/logs/${id}`).send(patch);
+        expect(res.status).toBe(status);
+        expect(res.body.code).toBe(code);
+      }
+      const detail = await request(server).get(`/logs/${id}`).expect(200);
+      expect(detail.body.data).toMatchObject(input);
+    });
+
+    it('삭제한 일지는 조회, 수정, 삭제할 수 없다', async () => {
+      const server = app.getHttpServer();
+      const res = await request(server).delete(`/logs/${id}`).expect(200);
+      expect(res.body).toMatchObject({ success: true, code: 'OK', data: null });
+
+      const responses = [
+        await request(server).get(`/logs/${id}`),
+        await request(server).patch(`/logs/${id}`).send({ content: '내용' }),
+        await request(server).delete(`/logs/${id}`),
+      ];
+      for (const response of responses) {
+        expect(response.status).toBe(404);
+        expect(response.body.code).toBe('LOG_NOT_FOUND');
+      }
+      // 같은 회기를 다시 쓸 수 있다
+      await request(server).post('/logs').send(input).expect(201);
+    });
   });
 
   it('에러도 공통 응답 형식으로 돌려준다', async () => {
