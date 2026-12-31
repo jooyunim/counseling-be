@@ -32,3 +32,9 @@ export interface SearchResult {
   /** false면 비슷한 표현으로 찾은 일지라 snippet에 검색어가 없을 수 있다 */
   exact: boolean;
 }
+
+export interface SearchPage {
+  items: SearchResult[];
+  /** 최대 개수로 자르기 전의 전체 개수. items보다 많으면 일부만 보여준 것이다 */
+  total: number;
+}

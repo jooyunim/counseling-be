@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import type { SearchResult } from '../src/search/search.schema.js';
+import type { SearchPage, SearchResult } from '../src/search/search.schema.js';
 import { clearDatabase } from './clear-database.js';
 import { createTestApp } from './create-test-app.js';
 
@@ -16,6 +16,9 @@ const LOGS = [
   ['B', 1, '2026-12-03', '과제를 100% 끝냈다고 함.'],
   ['B', 2, '2026-12-10', '엄마와 다툰 뒤 불안해서 방에만 있었다고 함.'],
   ['B', 3, '2026-12-17', `${PADDING} 산책 ${PADDING}`],
+  ['B', 4, '2026-12-18', `${PADDING} PTSD 진단을 받은 적이 있다고 함.`],
+  ['B', 5, '2026-12-19', '수면 기록을 가져옴.'],
+  ['B', 6, '2026-12-20', '수면을 충분히 했다고 함.'],
 ] as const;
 
 describe('/search (e2e)', () => {
@@ -47,14 +50,20 @@ describe('/search (e2e)', () => {
     await app.close();
   });
 
-  async function search(
+  async function searchPage(
     query: Record<string, string | number>,
-  ): Promise<SearchResult[]> {
+  ): Promise<SearchPage> {
     const res = await request(app.getHttpServer())
       .get('/search')
       .query(query)
       .expect(200);
-    return res.body.data as SearchResult[];
+    return res.body.data as SearchPage;
+  }
+
+  async function search(
+    query: Record<string, string | number>,
+  ): Promise<SearchResult[]> {
+    return (await searchPage(query)).items;
   }
 
   it('정확한 결과를 먼저, 비슷한 결과는 최신순으로 돌려준다', async () => {
@@ -89,6 +98,43 @@ describe('/search (e2e)', () => {
     expect(result.snippet).toBe(
       `${PADDING.slice(-29)} 산책 ${PADDING.slice(0, 29)}`,
     );
+  });
+
+  it('영어는 대소문자를 구분하지 않고 찾는다', async () => {
+    const [result] = await search({ q: 'ptsd' });
+    expect(result.exact).toBe(true);
+    expect(result.snippet).toContain('PTSD');
+  });
+
+  it('정확한 결과끼리는 조사가 붙어도 최신순으로 정렬한다', async () => {
+    const results = await search({ q: '수면' });
+    expect(results.map((log) => log.sessionDate)).toEqual([
+      '2026-12-20',
+      '2026-12-19',
+    ]);
+  });
+
+  it('50개까지만 돌려주고 전체 개수를 알려준다', async () => {
+    const prisma = app.get(PrismaService);
+    const client = await prisma.client.create({
+      data: { code: 'C-003', type: 'ADULT' },
+    });
+    await prisma.counselingLog.createMany({
+      data: Array.from({ length: 51 }, (_, index) => ({
+        clientId: client.id,
+        sessionNumber: index + 1,
+        sessionDate: new Date('2026-12-01'),
+        content: '명상 연습을 함.',
+      })),
+    });
+    const page = await searchPage({ q: '명상' });
+    expect(page.items).toHaveLength(50);
+    expect(page.total).toBe(51);
+    expect(page.items[0]).not.toHaveProperty('total');
+    expect(await searchPage({ q: '없는단어' })).toEqual({
+      items: [],
+      total: 0,
+    });
   });
 
   it('%와 _는 특별한 기호가 아니라 글자로 찾는다', async () => {

@@ -2,8 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { SearchRepository } from './search.repository.js';
 import type {
   SearchOptions,
+  SearchPage,
   SearchQuery,
-  SearchResult,
 } from './search.schema.js';
 
 const KEYWORD_OPTIONS: SearchOptions = {
@@ -16,7 +16,7 @@ const KEYWORD_OPTIONS: SearchOptions = {
 export class SearchService {
   constructor(private readonly searchRepository: SearchRepository) {}
 
-  search(query: SearchQuery): Promise<SearchResult[]> {
+  search(query: SearchQuery): Promise<SearchPage> {
     return this.searchRepository.searchByKeyword(query, KEYWORD_OPTIONS);
   }
 }
